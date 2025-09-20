@@ -38,21 +38,15 @@ class AnalyticsDashboard {
         
         // Create session record
         await this.room.collection('analytics_session').create({
-            date: today,
-            session_start: new Date().toISOString(),
-            session_end: null,
-            duration: 0
+            date: today, username: this.currentUser.username, session_start: new Date().toISOString(), session_end: null, duration: 0
         });
 
         // Track daily active user
-        const existingDau = this.room.collection('analytics_dau')
-            .filter({ date: today, username: this.currentUser.username })
-            .getList();
+        const existingDau = await this.room.collection('analytics_dau')
+            .filter({ date: today, username: this.currentUser.username }).getList();
             
         if (existingDau.length === 0) {
-            await this.room.collection('analytics_dau').create({
-                date: today
-            });
+            await this.room.collection('analytics_dau').create({ date: today, username: this.currentUser.username });
         }
 
         // Set up session end tracking
@@ -145,13 +139,11 @@ class AnalyticsDashboard {
         const today = new Date().toISOString().split('T')[0];
         const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().split('T')[0];
         
-        const todayUsers = this.room.collection('analytics_dau')
-            .filter({ date: today })
-            .getList().length;
-            
-        const yesterdayUsers = this.room.collection('analytics_dau')
-            .filter({ date: yesterday })
-            .getList().length;
+        const todayList = await this.room.collection('analytics_dau').filter({ date: today }).getList();
+        const todayUsers = new Set(todayList.map(u => u.username)).size;
+        
+        const yList = await this.room.collection('analytics_dau').filter({ date: yesterday }).getList();
+        const yesterdayUsers = new Set(yList.map(u => u.username)).size;
 
         document.getElementById('dailyActiveUsers').textContent = todayUsers;
         
@@ -370,20 +362,14 @@ class AnalyticsDashboard {
     }
 
     getLast30DaysDAU() {
-        const labels = [];
-        const values = [];
-        
+        const labels = []; const values = [];
         for (let i = 29; i >= 0; i--) {
-            const date = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+            const date = new Date(Date.now() - i * 86400000);
             const dateStr = date.toISOString().split('T')[0];
-            const dayUsers = this.room.collection('analytics_dau')
-                .filter({ date: dateStr })
-                .getList().length;
-                
-            labels.push(date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
-            values.push(dayUsers);
+            const list = this.room.collection('analytics_dau').filter({ date: dateStr }).getList();
+            const dayUsers = new Set(list.map(u => u.username)).size;
+            labels.push(date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })); values.push(dayUsers);
         }
-        
         return { labels, values };
     }
 
