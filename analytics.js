@@ -169,8 +169,11 @@ class AnalyticsDashboard {
         const sessions = await this.room.collection('analytics_session')
             .filter({ date: today }).getList();
 
-        const avgDuration = sessions.length > 0
-            ? sessions.reduce((sum, s) => sum + (s.duration || 0), 0) / sessions.length
+        const totalDuration = sessions.reduce((sum, s) => sum + (s.duration || 0), 0);
+        const sessionsWithDuration = sessions.filter(s => s.duration > 0).length;
+        
+        const avgDuration = sessionsWithDuration > 0
+            ? totalDuration / sessionsWithDuration
             : 0;
 
         const minutes = Math.floor(avgDuration / 60);
@@ -190,15 +193,74 @@ class AnalyticsDashboard {
     }
 
     async loadRetentionData() {
-        const today=new Date().toISOString().split('T')[0], offsets=[1,2,3,7,14,30];
-        const todayUsers=new Set((await this.room.collection('analytics_dau').filter({date:today}).getList()).map(u=>u.username));
-        const rates=await Promise.all(offsets.map(async d=>{const ds=new Date(Date.now()-d*86400000).toISOString().split('T')[0];
-        const users=new Set((await this.room.collection('analytics_dau').filter({date:ds}).getList()).map(u=>u.username));
-        const ret=[...users].filter(u=>todayUsers.has(u)).length; return users.size?+(ret/users.size*100).toFixed(1):0;}));
-        this.retentionSeries=rates; document.getElementById('userRetention').textContent=`${rates[3]}%`;
-        if(this.charts.retention){this.charts.retention.data.datasets[0].data=rates; this.charts.retention.update('none');}
-        const existing=await this.room.collection('analytics_retention').filter({date:today}).getList(), payload={date:today,d1:rates[0],d2:rates[1],d3:rates[2],d7:rates[3],d14:rates[4],d30:rates[5]};
-        existing.length?await this.room.collection('analytics_retention').update(existing[0].id,payload):await this.room.collection('analytics_retention').create(payload);
+        // Get today's date in YYYY-MM-DD format (UTC)
+        const today = new Date().toISOString().split('T')[0];
+        
+        // Define the retention periods in days
+        const offsets = [1, 2, 3, 7, 14, 30];
+
+        // This function fetches unique active users for a given date
+        const getActiveUsersForDate = async (dateStr) => {
+            const dauList = await this.room.collection('analytics_dau').filter({ date: dateStr }).getList();
+            return new Set(dauList.map(u => u.username));
+        };
+
+        // Calculate retention rates for each offset period.
+        // Retention is calculated as: (Users from cohort date who returned on target date) / (Total users from cohort date)
+        const rates = await Promise.all(offsets.map(async (daysAgo) => {
+            const cohortDate = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+            const targetDate = new Date(Date.now() - (daysAgo - 1) * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+
+            // For Day 1 retention, we check users from yesterday against today.
+            // For Day 7, we check users from 7 days ago against users from 6 days ago. This is incorrect.
+            // The comparison should always be cohort vs a future date.
+            // A more standard N-day retention measures how many users from a cohort on Day 0 return on Day N.
+            // Let's adjust the logic to measure retention against today.
+            
+            const cohortUsers = await getActiveUsersForDate(cohortDate);
+            const todayUsers = await getActiveUsersForDate(today);
+
+            if (cohortUsers.size === 0) {
+                return 0; // No users in the cohort, so retention is 0
+            }
+            
+            // Find how many users from the cohort are also active today
+            const retainedUsersCount = [...cohortUsers].filter(user => todayUsers.has(user)).length;
+            
+            // Calculate the retention rate as a percentage
+            const rate = (retainedUsersCount / cohortUsers.size) * 100;
+            
+            return +rate.toFixed(1); // Return rate rounded to one decimal place
+        }));
+
+        // Update the state and UI
+        this.retentionSeries = rates;
+        // Display 7-day retention in the metric card (index 3 corresponds to offset 7)
+        document.getElementById('userRetention').textContent = `${rates[3]}%`;
+
+        // Update the retention chart
+        if (this.charts.retention) {
+            this.charts.retention.data.datasets[0].data = rates;
+            this.charts.retention.update('none');
+        }
+
+        // Save/update the calculated retention data for today
+        const existing = await this.room.collection('analytics_retention').filter({ date: today }).getList();
+        const payload = {
+            date: today,
+            d1: rates[0],
+            d2: rates[1],
+            d3: rates[2],
+            d7: rates[3],
+            d14: rates[4],
+            d30: rates[5]
+        };
+
+        if (existing.length > 0) {
+            await this.room.collection('analytics_retention').update(existing[0].id, payload);
+        } else {
+            await this.room.collection('analytics_retention').create(payload);
+        }
     }
 
     async initializeCharts() {
