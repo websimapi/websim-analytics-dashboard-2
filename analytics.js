@@ -194,66 +194,67 @@ class AnalyticsDashboard {
 
     async loadRetentionData() {
         // Get today's date in YYYY-MM-DD format (UTC)
-        const today = new Date().toISOString().split('T')[0];
+        const todayStr = new Date().toISOString().split('T')[0];
         
-        // Define the retention periods in days
-        const offsets = [1, 2, 3, 7, 14, 30];
-
-        // This function fetches unique active users for a given date
+        // This function fetches unique active users for a given date string
         const getActiveUsersForDate = async (dateStr) => {
             const dauList = await this.room.collection('analytics_dau').filter({ date: dateStr }).getList();
             return new Set(dauList.map(u => u.username));
         };
 
-        // Calculate retention rates for each offset period.
-        // Retention is calculated as: (Users from cohort date who returned on target date) / (Total users from cohort date)
-        const rates = await Promise.all(offsets.map(async (daysAgo) => {
-            const cohortDate = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-            const targetDate = new Date(Date.now() - (daysAgo - 1) * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        // --- Standard Cohort Retention Calculation ---
+        // We will analyze the cohort of users who were first active 7 days ago.
+        // Then, we'll see what percentage of them returned on Day 1, Day 2, Day 3, and Day 7 after their first appearance.
 
-            // For Day 1 retention, we check users from yesterday against today.
-            // For Day 7, we check users from 7 days ago against users from 6 days ago. This is incorrect.
-            // The comparison should always be cohort vs a future date.
-            // A more standard N-day retention measures how many users from a cohort on Day 0 return on Day N.
-            // Let's adjust the logic to measure retention against today.
-            
-            const cohortUsers = await getActiveUsersForDate(cohortDate);
-            const todayUsers = await getActiveUsersForDate(today);
+        const cohortStartDateStr = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        
+        const cohortUsers = await getActiveUsersForDate(cohortStartDateStr);
 
-            if (cohortUsers.size === 0) {
-                return 0; // No users in the cohort, so retention is 0
-            }
-            
-            // Find how many users from the cohort are also active today
-            const retainedUsersCount = [...cohortUsers].filter(user => todayUsers.has(user)).length;
-            
-            // Calculate the retention rate as a percentage
-            const rate = (retainedUsersCount / cohortUsers.size) * 100;
-            
-            return +rate.toFixed(1); // Return rate rounded to one decimal place
-        }));
+        if (cohortUsers.size === 0) {
+            console.log("No users in the 7-day-ago cohort to analyze.");
+            this.retentionSeries = [0, 0, 0, 0];
+        } else {
+             // Define the retention periods to check *after* the cohort start date
+            const offsets = [1, 2, 3, 7];
 
-        // Update the state and UI
-        this.retentionSeries = rates;
+            const rates = await Promise.all(offsets.map(async (day) => {
+                const cohortStartDate = new Date(cohortStartDateStr);
+                const returnDate = new Date(cohortStartDate.getTime() + day * 24 * 60 * 60 * 1000);
+                const returnDateStr = returnDate.toISOString().split('T')[0];
+                
+                // Get users who were active on the specific return day
+                const returningDayUsers = await getActiveUsersForDate(returnDateStr);
+
+                // Find how many users from the cohort also returned on this specific day
+                const retainedUsersCount = [...cohortUsers].filter(user => returningDayUsers.has(user)).length;
+                
+                // Calculate retention rate
+                const rate = (retainedUsersCount / cohortUsers.size) * 100;
+                return +rate.toFixed(1);
+            }));
+            this.retentionSeries = rates;
+        }
+
+        // Update the UI
         // Display 7-day retention in the metric card (index 3 corresponds to offset 7)
-        document.getElementById('userRetention').textContent = `${rates[3]}%`;
+        document.getElementById('userRetention').textContent = `${this.retentionSeries[3] || 0}%`;
 
         // Update the retention chart
         if (this.charts.retention) {
-            this.charts.retention.data.datasets[0].data = rates;
+            this.charts.retention.data.datasets[0].data = this.retentionSeries;
             this.charts.retention.update('none');
         }
 
         // Save/update the calculated retention data for today
-        const existing = await this.room.collection('analytics_retention').filter({ date: today }).getList();
+        const existing = await this.room.collection('analytics_retention').filter({ date: todayStr }).getList();
         const payload = {
-            date: today,
-            d1: rates[0],
-            d2: rates[1],
-            d3: rates[2],
-            d7: rates[3],
-            d14: rates[4],
-            d30: rates[5]
+            date: todayStr,
+            d1: this.retentionSeries[0] || 0,
+            d2: this.retentionSeries[1] || 0,
+            d3: this.retentionSeries[2] || 0,
+            d7: this.retentionSeries[3] || 0,
+            d14: 0, // Not calculated in this model
+            d30: 0  // Not calculated in this model
         };
 
         if (existing.length > 0) {
@@ -364,7 +365,31 @@ class AnalyticsDashboard {
 
     initializeRetentionChart() {
         const ctx = document.getElementById('retentionChart').getContext('2d');
-        this.charts.retention = new Chart(ctx, { type: 'bar', data: { labels: ['Day 1', 'Day 2', 'Day 3', 'Day 7', 'Day 14', 'Day 30'], datasets: [{ label: 'Retention Rate (%)', data: this.retentionSeries, backgroundColor: '#8b5cf6' }] }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100, ticks: { callback: v => v + '%' } } } } });
+        const labels = ['Day 1', 'Day 2', 'Day 3', 'Day 7'];
+        this.charts.retention = new Chart(ctx, { 
+            type: 'bar', 
+            data: { 
+                labels: labels, 
+                datasets: [{ 
+                    label: 'Retention Rate (%) for 7-Day-Old Cohort', 
+                    data: this.retentionSeries, 
+                    backgroundColor: '#8b5cf6' 
+                }] 
+            }, 
+            options: { 
+                responsive: true, 
+                maintainAspectRatio: false, 
+                scales: { 
+                    y: { 
+                        beginAtZero: true, 
+                        max: 100, 
+                        ticks: { 
+                            callback: v => v + '%' 
+                        } 
+                    } 
+                } 
+            } 
+        });
     }
 
     updateCCUChart(currentUsers) {
