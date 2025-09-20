@@ -7,6 +7,7 @@ class AnalyticsDashboard {
         this.isInitialized = false;
         this.sessionRecordId = null;
         this.engagementBuckets = [0, 0, 0, 0, 0];
+        this.retentionSeries = [0, 0, 0, 0, 0, 0];
         
         this.initializeDashboard();
     }
@@ -189,31 +190,15 @@ class AnalyticsDashboard {
     }
 
     async loadRetentionData() {
-        const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-        const today = new Date().toISOString().split('T')[0];
-        
-        // Get users from 7 days ago
-        const weekAgoUsers = new Set(
-            this.room.collection('analytics_dau')
-                .filter({ date: sevenDaysAgo })
-                .getList()
-                .map(u => u.username)
-        );
-        
-        // Get users who returned today
-        const todayUsers = new Set(
-            this.room.collection('analytics_dau')
-                .filter({ date: today })
-                .getList()
-                .map(u => u.username)
-        );
-        
-        const returnedUsers = [...weekAgoUsers].filter(u => todayUsers.has(u));
-        const retentionRate = weekAgoUsers.size > 0 
-            ? (returnedUsers.length / weekAgoUsers.size * 100).toFixed(1)
-            : 0;
-            
-        document.getElementById('userRetention').textContent = `${retentionRate}%`;
+        const today=new Date().toISOString().split('T')[0], offsets=[1,2,3,7,14,30];
+        const todayUsers=new Set((await this.room.collection('analytics_dau').filter({date:today}).getList()).map(u=>u.username));
+        const rates=await Promise.all(offsets.map(async d=>{const ds=new Date(Date.now()-d*86400000).toISOString().split('T')[0];
+        const users=new Set((await this.room.collection('analytics_dau').filter({date:ds}).getList()).map(u=>u.username));
+        const ret=[...users].filter(u=>todayUsers.has(u)).length; return users.size?+(ret/users.size*100).toFixed(1):0;}));
+        this.retentionSeries=rates; document.getElementById('userRetention').textContent=`${rates[3]}%`;
+        if(this.charts.retention){this.charts.retention.data.datasets[0].data=rates; this.charts.retention.update('none');}
+        const existing=await this.room.collection('analytics_retention').filter({date:today}).getList(), payload={date:today,d1:rates[0],d2:rates[1],d3:rates[2],d7:rates[3],d14:rates[4],d30:rates[5]};
+        existing.length?await this.room.collection('analytics_retention').update(existing[0].id,payload):await this.room.collection('analytics_retention').create(payload);}
     }
 
     initializeCharts() {
@@ -319,33 +304,7 @@ class AnalyticsDashboard {
 
     initializeRetentionChart() {
         const ctx = document.getElementById('retentionChart').getContext('2d');
-        
-        this.charts.retention = new Chart(ctx, {
-            type: 'bar',
-            data: {
-                labels: ['Day 1', 'Day 2', 'Day 3', 'Day 7', 'Day 14', 'Day 30'],
-                datasets: [{
-                    label: 'Retention Rate (%)',
-                    data: [100, 0, 0, 0, 0, 0],
-                    backgroundColor: '#8b5cf6'
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        max: 100,
-                        ticks: {
-                            callback: function(value) {
-                                return value + '%';
-                            }
-                        }
-                    }
-                }
-            }
-        });
+        this.charts.retention = new Chart(ctx, { type: 'bar', data: { labels: ['Day 1', 'Day 2', 'Day 3', 'Day 7', 'Day 14', 'Day 30'], datasets: [{ label: 'Retention Rate (%)', data: this.retentionSeries, backgroundColor: '#8b5cf6' }] }, options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100, ticks: { callback: v => v + '%' } } } } });
     }
 
     updateCCUChart(currentUsers) {
