@@ -6,6 +6,7 @@ class AnalyticsDashboard {
         this.sessionStartTime = Date.now();
         this.isInitialized = false;
         this.sessionRecordId = null;
+        this.engagementBuckets = [0, 0, 0, 0, 0];
         
         this.initializeDashboard();
     }
@@ -176,6 +177,15 @@ class AnalyticsDashboard {
         
         document.getElementById('avgEngagementTime').textContent = 
             `${minutes}m ${seconds}s`;
+        // compute engagement distribution buckets (seconds): <60, 60-300, 300-900, 900-1800, 1800+
+        const buckets = [0, 0, 0, 0, 0];
+        sessions.forEach(s => {
+            const d = Number(s.duration || 0);
+            if (d < 60) buckets[0]++; else if (d < 300) buckets[1]++; else if (d < 900) buckets[2]++;
+            else if (d < 1800) buckets[3]++; else buckets[4]++;
+        });
+        this.engagementBuckets = buckets;
+        if (this.charts.engagement) { this.charts.engagement.data.datasets[0].data = buckets; this.charts.engagement.update('none'); }
     }
 
     async loadRetentionData() {
@@ -290,7 +300,7 @@ class AnalyticsDashboard {
             data: {
                 labels: ['< 1min', '1-5min', '5-15min', '15-30min', '30min+'],
                 datasets: [{
-                    data: [0, 0, 0, 0, 0],
+                    data: this.engagementBuckets,
                     backgroundColor: [
                         '#ef4444',
                         '#f97316',
