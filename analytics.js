@@ -327,7 +327,7 @@ class AnalyticsDashboard {
         chart.update('none');
     }
 
-    getLast30DaysDAU() {
+    async getLast30DaysDAU() {
         const labels = []; const values = [];
         for (let i = 29; i >= 0; i--) {
             const date = new Date(Date.now() - i * 86400000);
