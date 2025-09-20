@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analytics Dashboard</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/date-fns@2.29.3/index.min.js"></script>
+</head>
+<body>
+    <div class="dashboard">
+        <header class="dashboard-header">
+            <h1>Analytics Dashboard</h1>
+            <div class="last-updated">
+                Last updated: <span id="lastUpdated">--</span>
+            </div>
+        </header>
+
+        <div class="metrics-grid">
+            <!-- Real-time metrics -->
+            <div class="metric-card realtime">
+                <div class="metric-header">
+                    <h3>Concurrent Users</h3>
+                    <span class="live-indicator">LIVE</span>
+                </div>
+                <div class="metric-value" id="concurrentUsers">--</div>
+                <div class="metric-change" id="ccuChange">--</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-header">
+                    <h3>Daily Active Users</h3>
+                    <span class="period">Today</span>
+                </div>
+                <div class="metric-value" id="dailyActiveUsers">--</div>
+                <div class="metric-change" id="dauChange">--</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-header">
+                    <h3>Avg Engagement Time</h3>
+                    <span class="period">Today</span>
+                </div>
+                <div class="metric-value" id="avgEngagementTime">--</div>
+                <div class="metric-change" id="engagementChange">--</div>
+            </div>
+
+            <div class="metric-card">
+                <div class="metric-header">
+                    <h3>User Retention</h3>
+                    <span class="period">7-day</span>
+                </div>
+                <div class="metric-value" id="userRetention">--</div>
+                <div class="metric-change" id="retentionChange">--</div>
+            </div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="chart-container">
+                <h3>Daily Active Users (Last 30 Days)</h3>
+                <canvas id="dauChart"></canvas>
+            </div>
+
+            <div class="chart-container">
+                <h3>Concurrent Users (Last 24 Hours)</h3>
+                <canvas id="ccuChart"></canvas>
+            </div>
+
+            <div class="chart-container">
+                <h3>Engagement Time Distribution</h3>
+                <canvas id="engagementChart"></canvas>
+            </div>
+
+            <div class="chart-container">
+                <h3>User Retention Cohort</h3>
+                <canvas id="retentionChart"></canvas>
+            </div>
+        </div>
+
+        <div class="activity-feed">
+            <h3>Recent Activity</h3>
+            <div id="activityLog" class="activity-log">
+                <!-- Activity items will be populated here -->
+            </div>
+        </div>
+    </div>
+
+    <script src="analytics.js"></script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
+
