@@ -134,7 +134,7 @@ class AnalyticsDashboard {
         await this.loadDAUData();
         await this.loadEngagementData();
         await this.loadRetentionData();
-        this.initializeCharts();
+        await this.initializeCharts();
         this.updateLastUpdatedTime();
     }
 
@@ -198,25 +198,23 @@ class AnalyticsDashboard {
         this.retentionSeries=rates; document.getElementById('userRetention').textContent=`${rates[3]}%`;
         if(this.charts.retention){this.charts.retention.data.datasets[0].data=rates; this.charts.retention.update('none');}
         const existing=await this.room.collection('analytics_retention').filter({date:today}).getList(), payload={date:today,d1:rates[0],d2:rates[1],d3:rates[2],d7:rates[3],d14:rates[4],d30:rates[5]};
-        existing.length?await this.room.collection('analytics_retention').update(existing[0].id,payload):await this.room.collection('analytics_retention').create(payload);}
+        existing.length?await this.room.collection('analytics_retention').update(existing[0].id,payload):await this.room.collection('analytics_retention').create(payload);
     }
 
-    initializeCharts() {
+    async initializeCharts() {
         // Destroy existing charts before recreating to avoid "canvas already in use" errors
         Object.values(this.charts).forEach(c => c && typeof c.destroy === 'function' && c.destroy());
         this.charts = {};
         
-        this.initializeDAUChart();
+        await this.initializeDAUChart();
         this.initializeCCUChart();
         this.initializeEngagementChart();
         this.initializeRetentionChart();
     }
 
-    initializeDAUChart() {
+    async initializeDAUChart() {
         const ctx = document.getElementById('dauChart').getContext('2d');
-        
-        // Get last 30 days of DAU data
-        const dauData = this.getLast30DaysDAU();
+        const dauData = await this.getLast30DaysDAU();
         
         this.charts.dau = new Chart(ctx, {
             type: 'line',
@@ -334,7 +332,7 @@ class AnalyticsDashboard {
         for (let i = 29; i >= 0; i--) {
             const date = new Date(Date.now() - i * 86400000);
             const dateStr = date.toISOString().split('T')[0];
-            const list = this.room.collection('analytics_dau').filter({ date: dateStr }).getList();
+            const list = await this.room.collection('analytics_dau').filter({ date: dateStr }).getList();
             const dayUsers = new Set(list.map(u => u.username)).size;
             labels.push(date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })); values.push(dayUsers);
         }
