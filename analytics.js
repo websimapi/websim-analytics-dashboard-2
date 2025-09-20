@@ -216,6 +216,10 @@ class AnalyticsDashboard {
     }
 
     initializeCharts() {
+        // Destroy existing charts before recreating to avoid "canvas already in use" errors
+        Object.values(this.charts).forEach(c => c && typeof c.destroy === 'function' && c.destroy());
+        this.charts = {};
+        
         this.initializeDAUChart();
         this.initializeCCUChart();
         this.initializeEngagementChart();
@@ -424,4 +428,3 @@ class AnalyticsDashboard {
 document.addEventListener('DOMContentLoaded', () => {
     new AnalyticsDashboard();
 });
-
