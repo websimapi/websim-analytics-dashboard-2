@@ -5,6 +5,7 @@ class AnalyticsDashboard {
         this.currentUser = null;
         this.sessionStartTime = Date.now();
         this.isInitialized = false;
+        this.sessionRecordId = null;
         
         this.initializeDashboard();
     }
@@ -37,9 +38,10 @@ class AnalyticsDashboard {
         const today = new Date().toISOString().split('T')[0];
         
         // Create session record
-        await this.room.collection('analytics_session').create({
+        const session = await this.room.collection('analytics_session').create({
             date: today, username: this.currentUser.username, session_start: new Date().toISOString(), session_end: null, duration: 0
         });
+        this.sessionRecordId = session.id;
 
         // Track daily active user
         const existingDau = await this.room.collection('analytics_dau')
@@ -62,15 +64,14 @@ class AnalyticsDashboard {
 
     async endSession() {
         const sessionDuration = Date.now() - this.sessionStartTime;
-        
-        // Update session with end time
-        const sessions = this.room.collection('analytics_session')
-            .filter({ username: this.currentUser.username })
-            .getList();
-            
-        const currentSession = sessions.find(s => !s.session_end);
-        if (currentSession) {
-            await this.room.collection('analytics_session').update(currentSession.id, {
+        let targetId = this.sessionRecordId;
+        if (!targetId) {
+            const sessions = await this.room.collection('analytics_session')
+                .filter({ username: this.currentUser.username, session_end: null }).getList();
+            targetId = sessions?.[0]?.id;
+        }
+        if (targetId) {
+            await this.room.collection('analytics_session').update(targetId, {
                 session_end: new Date().toISOString(),
                 duration: Math.floor(sessionDuration / 1000)
             });
@@ -163,13 +164,11 @@ class AnalyticsDashboard {
 
     async loadEngagementData() {
         const today = new Date().toISOString().split('T')[0];
-        const sessions = this.room.collection('analytics_session')
-            .filter({ date: today })
-            .getList();
+        const sessions = await this.room.collection('analytics_session')
+            .filter({ date: today }).getList();
 
-        const completedSessions = sessions.filter(s => s.session_end && s.duration > 0);
-        const avgDuration = completedSessions.length > 0 
-            ? completedSessions.reduce((sum, s) => sum + s.duration, 0) / completedSessions.length
+        const avgDuration = sessions.length > 0
+            ? sessions.reduce((sum, s) => sum + (s.duration || 0), 0) / sessions.length
             : 0;
 
         const minutes = Math.floor(avgDuration / 60);
@@ -398,15 +397,11 @@ class AnalyticsDashboard {
     }
 
     updateEngagementTime() {
-        // This runs every 30 seconds to track engagement
         const currentDuration = Math.floor((Date.now() - this.sessionStartTime) / 1000);
-        
-        // You could add more sophisticated engagement tracking here
-        // For now, just presence indicates engagement
-        this.room.updatePresence({
-            lastSeen: Date.now(),
-            sessionDuration: currentDuration
-        });
+        this.room.updatePresence({ lastSeen: Date.now(), sessionDuration: currentDuration });
+        if (this.sessionRecordId) {
+            this.room.collection('analytics_session').update(this.sessionRecordId, { duration: currentDuration });
+        }
     }
 }
 
